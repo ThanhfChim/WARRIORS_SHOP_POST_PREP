@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FB Post Prep Studio - Warrior Billiard Shop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 px-5 py-3 flex items-center justify-between shrink-0 shadow-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg">☁️</div>
+      <div>
+        <h1 class="font-bold text-slate-900 leading-tight">
+          FB Post Prep Studio
+          <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 ml-1">Warrior Cloud</span>
+        </h1>
+        <p class="text-xs text-slate-500">Đồng bộ Supabase + Cloudinary • Dùng trên mọi thiết bị</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <button onclick="openSettingsModal()" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50">⚙️ Chữ ký</button>
+      <button onclick="exportBackupJSON()" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50">💾 Xuất JSON</button>
+      <button onclick="document.getElementById('importJsonInput').click()" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50">📥 Nhập JSON</button>
+      <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+      <button onclick="openPostModal()" class="px-4 py-1.5 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700">+ Thêm bài mới</button>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <div class="flex-1 flex overflow-hidden">
+    <aside class="w-80 md:w-96 bg-white border-r border-slate-200 flex flex-col shrink-0">
+      <div class="p-3 border-b border-slate-100 space-y-2">
+        <input id="searchInput" type="text" oninput="renderPostList()" placeholder="🔍 Tìm tiêu đề, nội dung..." class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <div class="flex gap-1 text-xs">
+          <button onclick="setFilter('all')" id="filter-all" class="flex-1 py-1.5 rounded-md font-medium bg-blue-600 text-white">Tất cả</button>
+          <button onclick="setFilter('pending')" id="filter-pending" class="flex-1 py-1.5 rounded-md font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Chờ đăng</button>
+          <button onclick="setFilter('posted')" id="filter-posted" class="flex-1 py-1.5 rounded-md font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Đã đăng</button>
+        </div>
+      </div>
+      <div id="postList" class="flex-1 overflow-y-auto custom-scroll p-2 space-y-2"></div>
+      <div class="px-3 py-2 border-t border-slate-100 bg-slate-50 text-xs text-slate-500 flex justify-between">
+        <span id="cloudStatus">Đang kết nối...</span>
+        <span id="postCount">0 bài</span>
+      </div>
+    </aside>
+
+    <main class="flex-1 overflow-y-auto custom-scroll p-5">
+      <div id="emptyState" class="h-full flex flex-col items-center justify-center text-center text-slate-400">
+        <div class="text-5xl mb-3">📋</div>
+        <h2 class="text-lg font-semibold text-slate-600">Chọn một bài viết bên trái</h2>
+        <p class="text-sm mt-1">Hoặc nhấn <strong>+ Thêm bài mới</strong> để bắt đầu.</p>
+      </div>
+
+      <div id="activePostView" class="hidden max-w-4xl mx-auto space-y-5 pb-28">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-1 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Khu vực chuẩn bị 1 chạm</span>
+                <span id="activeStatusBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full"></span>
+              </div>
+              <h2 id="activeTitle" class="text-xl font-bold text-slate-900"></h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="togglePostStatus()" id="toggleStatusBtn" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 hover:bg-slate-50"></button>
+              <button onclick="editActivePost()" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 hover:bg-slate-50">✏️ Sửa</button>
+              <button onclick="deleteActivePost()" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50">🗑️ Xóa</button>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl p-4 text-white flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-base">🚀 Sẵn sàng đăng lên Facebook?</h3>
+              <p class="text-xs text-blue-100 mt-0.5">Tự động copy nội dung, mở Facebook và hiện bảng dán nhanh ảnh.</p>
+            </div>
+            <button onclick="runPrepAndOpenFB()" class="px-5 py-2.5 rounded-xl bg-white text-blue-700 font-bold text-sm hover:bg-blue-50 shrink-0">
+              Chạy chuẩn bị & Mở Facebook
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-slate-800">📄 Nội dung đã ghép sẵn</h3>
+            <div class="flex items-center gap-2">
+              <button onclick="copyField('title')" class="px-2.5 py-1 text-xs font-medium rounded-md bg-slate-100 hover:bg-slate-200">Copy Tiêu đề</button>
+              <button onclick="copyField('hashtags')" class="px-2.5 py-1 text-xs font-medium rounded-md bg-slate-100 hover:bg-slate-200">Copy #Hashtag</button>
+              <button onclick="copyPostText()" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700">📋 Copy nội dung</button>
+            </div>
+          </div>
+          <div id="compiledPreview" class="whitespace-pre-wrap text-sm bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-800 leading-relaxed max-h-96 overflow-y-auto custom-scroll"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-slate-800">🖼️ Hình ảnh trên Cloudinary (<span id="imgCount">0</span>)</h3>
+              <p class="text-xs text-slate-500">Bấm <strong>Copy ảnh</strong> rồi nhấn <strong>Ctrl+V</strong> trên Facebook.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="copyNextImage()" id="copyNextBtn" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 hidden"></button>
+              <button onclick="resetCopyProgress()" id="resetCopyBtn" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 hover:bg-slate-50 hidden">Reset</button>
+              <button onclick="document.getElementById('quickAddImgInput').click()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tải ảnh lên</button>
+              <input type="file" id="quickAddImgInput" accept="image/*" multiple class="hidden" onchange="addImagesToActivePost(event)" />
+            </div>
+          </div>
+          <div id="imagesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Floating Quick Paste Bar -->
+  <div id="quickPasteBar" class="hidden fixed bottom-4 right-4 z-40 bg-slate-900 text-white rounded-2xl p-3 shadow-2xl border border-slate-700 max-w-md w-[calc(100%-2rem)]">
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-xs font-bold text-emerald-400">⚡ Bảng dán nhanh ảnh</span>
+      <div class="flex items-center gap-2">
+        <button onclick="copyPostText()" class="text-[11px] px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600">Copy lại chữ</button>
+        <button onclick="document.getElementById('quickPasteBar').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+    </div>
+    <div id="quickPasteThumbs" class="flex gap-2 overflow-x-auto pb-1 custom-scroll"></div>
+  </div>
+
+  <!-- Post Modal -->
+  <div id="postModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+        <h3 id="modalTitle" class="font-bold text-lg text-slate-900">Thêm bài viết mới</h3>
+        <button onclick="closePostModal()" class="text-slate-400 hover:text-slate-700 text-xl">✕</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto custom-scroll">
+        <input id="inputTitle" type="text" placeholder="Tiêu đề bài viết" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300" />
+        <textarea id="inputContent" rows="7" placeholder="Nội dung chi tiết..." class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300"></textarea>
+        <input id="inputHashtags" type="text" placeholder="#warriorbilliardshop #WayCues" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tải ảnh lên Cloudinary</label>
+          <input id="inputImages" type="file" accept="image/*" multiple class="block w-full text-xs text-slate-500" />
+          <div id="modalImgPreview" class="flex gap-2 flex-wrap mt-2"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-100 flex justify-end gap-2 bg-slate-50 rounded-b-2xl">
+        <button onclick="closePostModal()" class="px-4 py-2 text-sm rounded-lg border bg-white">Hủy</button>
+        <button onclick="savePostFromModal()" id="savePostBtn" class="px-5 py-2 text-sm font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700">Lưu bài viết</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl">
+      <div class="px-5 py-4 border-b flex justify-between items-center">
+        <h3 class="font-bold text-lg">⚙️ Chữ ký & Liên hệ cố định</h3>
+        <button onclick="document.getElementById('settingsModal').classList.add('hidden')" class="text-slate-400 text-xl">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <textarea id="inputSignature" rows="5" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300"></textarea>
+        <label class="flex items-center gap-2 text-sm"><input id="inputAutoAppend" type="checkbox" /> Tự động ghép chữ ký vào cuối mỗi bài</label>
+      </div>
+      <div class="px-5 py-3 border-t flex justify-end gap-2 bg-slate-50 rounded-b-2xl">
+        <button onclick="document.getElementById('settingsModal').classList.add('hidden')" class="px-4 py-2 text-sm rounded-lg border bg-white">Hủy</button>
+        <button onclick="saveSettings()" class="px-5 py-2 text-sm font-bold rounded-lg bg-blue-600 text-white">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl text-sm font-medium shadow-xl"></div>
+
+  <script>
+    // === CẤU HÌNH CLOUD CỦA BẠN ===
+    const SUPABASE_URL = 'https://odknxuxnfzmmwobzsosg.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_f9BcFoO2WZIyBrxBDLf1Mw_lqVzQfAW';
+    const CLOUDINARY_CLOUD_NAME = 'nwqq5olt';
+    const CLOUDINARY_UPLOAD_PRESET = 'WARRIORS_SHOP_POST_PREP';
+    // =================================
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let posts = [];
+    let settings = { id: 'default', signature: '', auto_append: true };
+    let activePostId = null;
+    let editingPostId = null;
+    let currentFilter = 'all';
+    let copiedIndices = new Set();
+    let nextCopyIndex = 0;
+    let modalTempImages = [];
+
+    async function loadAllData() {
+      const { data: postRows, error } = await sb.from('posts').select('*').order('created_at', { ascending: false });
+      if (error) {
+        document.getElementById('cloudStatus').textContent = '❌ Lỗi kết nối Supabase';
+        showToast('Hãy chắc chắn bạn đã chạy lệnh SQL tạo bảng posts & settings trên Supabase!');
+        return;
+      }
+      posts = postRows || [];
+      const { data: sRow } = await sb.from('settings').select('*').eq('id', 'default').maybeSingle();
+      if (sRow) settings = sRow;
+
+      document.getElementById('cloudStatus').textContent = '🟢 Đã kết nối Cloud';
+      if (!activePostId && posts.length > 0) activePostId = posts[0].id;
+      renderPostList();
+      renderActivePost();
+    }
+
+    async function uploadToCloudinary(file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
+        method: 'POST',
+        body: formData
+      });
+      if (!res.ok) throw new Error('Upload ảnh thất bại');
+      const data = await res.json();
+      return { id: data.public_id, name: file.name, url: data.secure_url };
+    }
+
+    function compilePost(post) {
+      const parts = [];
+      if (post.title?.trim()) parts.push(post.title.trim());
+      if (post.content?.trim()) parts.push(post.content.trim());
+      if (post.hashtags?.trim()) parts.push(post.hashtags.trim());
+      if (settings.auto_append && settings.signature?.trim()) parts.push(settings.signature.trim());
+      return parts.join('\n\n');
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      } else fallbackCopy(text);
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    }
+
+    window.copyPostText = () => {
+      const post = posts.find(p => p.id === activePostId);
+      if (!post) return;
+      copyTextSafe(compilePost(post));
+      showToast('✅ Đã copy toàn bộ nội dung!');
+    };
+    window.copyField = (field) => {
+      const post = posts.find(p => p.id === activePostId);
+      if (!post || !post[field]) return;
+      copyTextSafe(post[field]);
+      showToast(`✅ Đã copy ${field === 'title' ? 'Tiêu đề' : 'Hashtags'}!`);
+    };
+
+    async function copyImageAsPNG(url, idx) {
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        const blob = await res.blob();
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = URL.createObjectURL(blob);
+        await new Promise((r, j) => { img.onload = r; img.onerror = j; });
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width; canvas.height = img.height;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        const pngBlob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+
+        copiedIndices.add(idx);
+        const len = getActivePost()?.images?.length || 1;
+        nextCopyIndex = (idx + 1) % len;
+        renderImages(); renderQuickPasteBar();
+        showToast(`✅ Đã copy ảnh #${idx + 1}! Nhấn Ctrl+V trên Facebook.`);
+      } catch {
+        showToast('⚠️ Hãy chạy web trên https:// (Vercel) để copy ảnh mượt nhất!');
+      }
+    }
+
+    function copyNextImage() {
+      const imgs = getActivePost()?.images || [];
+      if (!imgs.length) return;
+      const idx = nextCopyIndex % imgs.length;
+      copyImageAsPNG(imgs[idx].url, idx);
+    }
+    function resetCopyProgress() { copiedIndices.clear(); nextCopyIndex = 0; renderImages(); renderQuickPasteBar(); }
+    function runPrepAndOpenFB() {
+      if (!getActivePost()) return;
+      copyPostText();
+      if (getActivePost().images?.length) {
+        renderQuickPasteBar();
+        document.getElementById('quickPasteBar').classList.remove('hidden');
+      }
+      window.open('https://www.facebook.com/', '_blank');
+    }
+
+    function getActivePost() { return posts.find(p => p.id === activePostId) || null; }
+    function setFilter(f) {
+      currentFilter = f;
+      ['all', 'pending', 'posted'].forEach(id => {
+        document.getElementById('filter-' + id).className = id === f
+          ? 'flex-1 py-1.5 rounded-md font-medium bg-blue-600 text-white'
+          : 'flex-1 py-1.5 rounded-md font-medium bg-slate-100 text-slate-600 hover:bg-slate-200';
+      });
+      renderPostList();
+    }
+
+    function renderPostList() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filtered = posts
+        .filter(p => currentFilter === 'all' || p.status === currentFilter)
+        .filter(p => !q || (p.title || '').toLowerCase().includes(q) || (p.content || '').toLowerCase().includes(q));
+      const c = document.getElementById('postList');
+      c.innerHTML = filtered.length ? '' : '<div class="text-center text-xs text-slate-400 py-8">Chưa có bài viết</div>';
+      filtered.forEach(p => {
+        const thumb = p.images?.[0]?.url;
+        const div = document.createElement('div');
+        div.onclick = () => { activePostId = p.id; copiedIndices.clear(); nextCopyIndex = 0; renderPostList(); renderActivePost(); };
+        div.className = `p-2.5 rounded-xl border cursor-pointer flex gap-2.5 items-start ${p.id === activePostId ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200 hover:border-blue-300'}`;
+        div.innerHTML = `
+          <div class="w-12 h-12 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">${thumb ? `<img src="${thumb}" class="w-full h-full object-cover" />` : '📝'}</div>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-sm truncate">${escapeHtml(p.title || '(Không tiêu đề)')}</div>
+            <div class="text-xs text-slate-500 truncate">${escapeHtml(p.content || '')}</div>
+            <div class="flex gap-2 mt-1 text-[11px]">
+              <span class="px-1.5 py-0.5 rounded font-medium ${p.status === 'posted' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${p.status === 'posted' ? 'Đã đăng' : 'Chờ đăng'}</span>
+              <span class="text-slate-400">🖼️ ${p.images?.length || 0}</span>
+            </div>
+          </div>`;
+        c.appendChild(div);
+      });
+      document.getElementById('postCount').textContent = `${posts.length} bài`;
+    }
+
+    function renderActivePost() {
+      const p = getActivePost();
+      document.getElementById('emptyState').classList.toggle('hidden', !!p);
+      document.getElementById('activePostView').classList.toggle('hidden', !p);
+      if (!p) return;
+      document.getElementById('activeTitle').textContent = p.title || '(Không tiêu đề)';
+      const badge = document.getElementById('activeStatusBadge');
+      const btn = document.getElementById('toggleStatusBtn');
+      badge.textContent = p.status === 'posted' ? 'Đã đăng' : 'Chờ đăng';
+      badge.className = p.status === 'posted'
+        ? 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700'
+        : 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700';
+      btn.textContent = p.status === 'posted' ? '↩️ Chờ đăng' : '✅ Đánh dấu Đã đăng';
+      document.getElementById('compiledPreview').textContent = compilePost(p);
+      renderImages();
+    }
+
+    function renderImages() {
+      const imgs = getActivePost()?.images || [];
+      document.getElementById('imgCount').textContent = imgs.length;
+      const nb = document.getElementById('copyNextBtn');
+      const rb = document.getElementById('resetCopyBtn');
+      nb.classList.toggle('hidden', !imgs.length);
+      rb.classList.toggle('hidden', !imgs.length);
+      if (imgs.length) nb.textContent = `⏭️ Copy ảnh tiếp theo (${(nextCopyIndex % imgs.length) + 1}/${imgs.length})`;
+      document.getElementById('imagesGrid').innerHTML = imgs.map((img, i) => `
+        <div class="rounded-xl overflow-hidden border-2 bg-slate-50 flex flex-col ${copiedIndices.has(i) ? 'border-emerald-500' : 'border-slate-200'}">
+          <div class="relative aspect-square bg-slate-200"><img src="${img.url}" class="w-full h-full object-cover" />
+            <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/70 text-white text-[10px] font-bold">#${i + 1}</span>
+            ${copiedIndices.has(i) ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">Đã copy</span>' : ''}
+          </div>
+          <div class="p-2 flex gap-1.5">
+            <button onclick="copyImageAsPNG('${img.url}', ${i})" class="flex-1 py-1 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700">Copy ảnh</button>
+            <button onclick="removeImage(${i})" class="px-2 py-1 text-xs rounded-lg bg-red-50 text-red-600">✕</button>
+          </div>
+        </div>`).join('');
+    }
+
+    function renderQuickPasteBar() {
+      const imgs = getActivePost()?.images || [];
+      document.getElementById('quickPasteThumbs').innerHTML = imgs.map((img, i) => `
+        <button onclick="copyImageAsPNG('${img.url}', ${i})" class="relative shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 ${copiedIndices.has(i) ? 'border-emerald-400' : 'border-slate-600'}">
+          <img src="${img.url}" class="w-full h-full object-cover" />
+          <span class="absolute bottom-0 inset-x-0 bg-slate-900/75 text-[10px] font-bold py-0.5">${copiedIndices.has(i) ? '✓ #' : 'Copy #'}${i + 1}</span>
+        </button>`).join('');
+    }
+
+    function openPostModal(editId = null) {
+      editingPostId = editId; modalTempImages = [];
+      document.getElementById('inputImages').value = '';
+      if (editId) {
+        const p = posts.find(x => x.id === editId);
+        document.getElementById('modalTitle').textContent = 'Chỉnh sửa bài viết';
+        document.getElementById('inputTitle').value = p.title || '';
+        document.getElementById('inputContent').value = p.content || '';
+        document.getElementById('inputHashtags').value = p.hashtags || '';
+        modalTempImages = [...(p.images || [])];
+      } else {
+        document.getElementById('modalTitle').textContent = 'Thêm bài viết mới';
+        document.getElementById('inputTitle').value = '';
+        document.getElementById('inputContent').value = '';
+        document.getElementById('inputHashtags').value = '';
+      }
+      renderModalImgPreview();
+      document.getElementById('postModal').classList.remove('hidden');
+    }
+    function editActivePost() { if (activePostId) openPostModal(activePostId); }
+    function closePostModal() { document.getElementById('postModal').classList.add('hidden'); }
+
+    document.getElementById('inputImages').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      showToast(`⏳ Đang tải ${files.length} ảnh lên Cloudinary...`);
+      try {
+        for (const f of files) modalTempImages.push(await uploadToCloudinary(f));
+        renderModalImgPreview();
+        showToast('✅ Đã tải ảnh lên Cloudinary!');
+      } catch { showToast('❌ Lỗi tải ảnh! Kiểm tra Cloudinary Cloud Name & Preset.'); }
+    });
+
+    function renderModalImgPreview() {
+      document.getElementById('modalImgPreview').innerHTML = modalTempImages.map((img, i) => `
+        <div class="relative w-14 h-14 rounded-lg overflow-hidden border">
+          <img src="${img.url}" class="w-full h-full object-cover" />
+          <button onclick="modalTempImages.splice(${i},1); renderModalImgPreview();" class="absolute top-0 right-0 bg-red-600 text-white text-[10px] w-4 h-4">✕</button>
+        </div>`).join('');
+    }
+
+    async function savePostFromModal() {
+      const title = document.getElementById('inputTitle').value.trim();
+      const content = document.getElementById('inputContent').value.trim();
+      const hashtags = document.getElementById('inputHashtags').value.trim();
+      if (!title && !content) return showToast('Nhập ít nhất Tiêu đề hoặc Nội dung!');
+      const id = editingPostId || ('post-' + Date.now());
+      const payload = { id, title, content, hashtags, images: modalTempImages, updated_at: new Date().toISOString() };
+      if (!editingPostId) { payload.status = 'pending'; payload.created_at = payload.updated_at; }
+      const { error } = await sb.from('posts').upsert(payload);
+      if (error) return showToast('❌ Lỗi lưu bài lên Supabase!');
+      activePostId = id;
+      closePostModal();
+      await loadAllData();
+      showToast('✅ Đã lưu lên Cloud!');
+    }
+
+    async function addImagesToActivePost(e) {
+      const p = getActivePost();
+      const files = Array.from(e.target.files || []);
+      if (!p || !files.length) return;
+      showToast(`⏳ Đang tải ${files.length} ảnh...`);
+      try {
+        const uploaded = [];
+        for (const f of files) uploaded.push(await uploadToCloudinary(f));
+        const newImgs = [...(p.images || []), ...uploaded];
+        await sb.from('posts').update({ images: newImgs, updated_at: new Date().toISOString() }).eq('id', p.id);
+        await loadAllData();
+        showToast(`✅ Đã thêm ${uploaded.length} ảnh!`);
+      } catch { showToast('❌ Lỗi tải ảnh!'); }
+      e.target.value = '';
+    }
+
+    async function removeImage(idx) {
+      const p = getActivePost(); if (!p) return;
+      const newImgs = p.images.filter((_, i) => i !== idx);
+      await sb.from('posts').update({ images: newImgs }).eq('id', p.id);
+      copiedIndices.clear(); nextCopyIndex = 0;
+      await loadAllData();
+    }
+
+    async function togglePostStatus() {
+      const p = getActivePost(); if (!p) return;
+      await sb.from('posts').update({ status: p.status === 'posted' ? 'pending' : 'posted' }).eq('id', p.id);
+      await loadAllData();
+    }
+
+    async function deleteActivePost() {
+      if (!activePostId || !confirm('Xóa bài viết này khỏi Cloud?')) return;
+      await sb.from('posts').delete().eq('id', activePostId);
+      activePostId = null;
+      await loadAllData();
+      showToast('Đã xóa bài viết');
+    }
+
+    function openSettingsModal() {
+      document.getElementById('inputSignature').value = settings.signature || '';
+      document.getElementById('inputAutoAppend').checked = !!settings.auto_append;
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+    async function saveSettings() {
+      settings.signature = document.getElementById('inputSignature').value;
+      settings.auto_append = document.getElementById('inputAutoAppend').checked;
+      await sb.from('settings').upsert({ id: 'default', signature: settings.signature, auto_append: settings.auto_append });
+      document.getElementById('settingsModal').classList.add('hidden');
+      renderActivePost(); showToast('✅ Đã lưu chữ ký lên Cloud!');
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify({ settings, posts }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `fb_post_prep_cloud_${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    }
+    async function importBackupJSON(e) {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const list = Array.isArray(data) ? data : (data.posts || []);
+        for (const p of list) {
+          await sb.from('posts').upsert({
+            id: p.id || ('imp-' + Date.now() + Math.random().toString(36).slice(2, 6)),
+            title: p.title || '', content: p.content || p.body || '',
+            hashtags: p.hashtags || '', status: p.status || 'pending',
+            images: Array.isArray(p.images) ? p.images.filter(i => i.url) : []
+          });
+        }
+        await loadAllData();
+        showToast(`✅ Đã nhập ${list.length} bài viết!`);
+      } catch { showToast('❌ File JSON không hợp lệ!'); }
+      e.target.value = '';
+    }
+
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+    function showToast(msg) {
+      const t = document.getElementById('toast'); t.textContent = msg; t.classList.remove('hidden');
+      clearTimeout(window.__t); window.__t = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    loadAllData();
+  </script>
+</body>
+</html>
